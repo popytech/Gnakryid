@@ -1,0 +1,166 @@
+// Schéma du Profile Service GNAKRY ID.
+//
+// Ce qui vit DANS Zitadel et n'est donc PAS modélisé ici : User, Credential
+// (mot de passe, MFA, passkeys), Organization (nom, domaines), Project/Role,
+// UserGrant (droit vivant User × Organization × Project × Role), Session.
+//
+// Ce fichier ne modélise que ce que Zitadel ne porte pas : métadonnées
+// métier GNAKRY, statut d'accès produit (source de vérité pour la révocation
+// immédiate — voir CDC §7.4), consentements, préférences, invitations et le
+// journal d'audit interrogeable.
+//
+// Les identifiants `*_user_id` / `*_organization_id` référencent des objets
+// Zitadel (User.id, Organization.id) : aucune clé étrangère SQL n'est
+// possible vers eux, ils sont stockés en texte brut.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Complète l'Organization Zitadel avec les champs métier GNAKRY.
+/// `id` = l'id de l'Organization côté Zitadel (pas de génération locale).
+model OrganizationProfile {
+  id           String   @id
+  legalName    String
+  country      String?
+  sector       String?
+  ownerUserId  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  productAccess    ProductAccess[]
+  teamInvitations  TeamInvitation[]
+  auditEvents      AuditEvent[]
+
+  @@map("organization_profile")
+}
+
+/// Un produit GNAKRY pouvant être accordé à une organisation (GNAKRYPAY,
+/// GNAKRYSMS...). `zitadelProjectId` relie ce produit à son Project Zitadel,
+/// qui porte lui-même les rôles métier propres au produit.
+model Product {
+  id               String   @id @default(cuid())
+  key              String   @unique
+  name             String
+  zitadelProjectId String   @unique
+  createdAt        DateTime @default(now())
+
+  productAccess ProductAccess[]
+
+  @@map("product")
+}
+
+enum ProductAccessStatus {
+  active
+  revoked
+  suspended
+}
+
+/// Source de vérité du statut d'accès d'une organisation à un produit.
+/// Le CDC (§7.4) exige qu'un owner puisse révoquer un accès immédiatement :
+/// Zitadel gère le UserGrant (le droit "vivant"), mais c'est CETTE table
+/// que les produits doivent vérifier avant une action sensible, plutôt que
+/// de se fier à la seule validité du token.
+model ProductAccess {
+  id               String               @id @default(cuid())
+  organizationId   String
+  productId        String
+  status           ProductAccessStatus  @default(active)
+  grantedByUserId  String
+  grantedAt        DateTime             @default(now())
+  revokedByUserId  String?
+  revokedAt        DateTime?
+
+  organization OrganizationProfile @relation(fields: [organizationId], references: [id])
+  product      Product             @relation(fields: [productId], references: [id])
+
+  @@unique([organizationId, productId])
+  @@index([productId, status])
+  @@map("product_access")
+}
+
+/// Consentement (CGU, politique de confidentialité, communications) —
+/// CDC §7.2 "gestion du consentement et des communications essentielles".
+/// Une ligne par consentement donné ; jamais mise à jour, seulement close
+/// par `revokedAt` puis remplacée par une nouvelle ligne — trace complète.
+model Consent {
+  id         String    @id @default(cuid())
+  userId     String
+  type       String
+  version    String
+  grantedAt  DateTime  @default(now())
+  revokedAt  DateTime?
+  ip         String?
+  userAgent  String?
+
+  @@index([userId, type])
+  @@map("consent")
+}
+
+/// Préférences utilisateur (langue, fuseau horaire, notifications) —
+/// CDC §7.2 "préférences utilisateur". Une ligne par utilisateur.
+model UserPreference {
+  userId            String   @id
+  locale            String   @default("fr")
+  timezone          String?
+  notificationPrefs Json     @default("{}")
+  updatedAt         DateTime @updatedAt
+
+  @@map("user_preference")
+}
+
+enum TeamInvitationStatus {
+  pending
+  accepted
+  revoked
+  expired
+}
+
+/// Invitation d'équipe — CDC §7.2 "invitations d'équipe". Zitadel ne modélise
+/// pas nativement une invitation par e-mail à une organisation ; c'est un
+/// objet métier GNAKRY qui, une fois acceptée, se traduit par un vrai
+/// UserGrant côté Zitadel.
+model TeamInvitation {
+  id             String                @id @default(cuid())
+  organizationId String
+  email          String
+  invitedByUserId String
+  role           String
+  token          String                @unique
+  status         TeamInvitationStatus  @default(pending)
+  createdAt      DateTime              @default(now())
+  expiresAt      DateTime
+
+  organization OrganizationProfile @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, status])
+  @@map("team_invitation")
+}
+
+/// Journal d'audit interrogeable — CDC §7.4 "chaque action d'administration
+/// critique est enregistrée". Alimenté par les webhooks/Actions Zitadel
+/// (connexion, changement de credential...) ET par les écritures directes
+/// de ce service (octroi/révocation d'accès, invitation, consentement).
+model AuditEvent {
+  id             String   @id @default(cuid())
+  actorUserId    String
+  organizationId String?
+  eventType      String
+  targetType     String
+  targetId       String
+  metadata       Json     @default("{}")
+  ip             String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+
+  organization OrganizationProfile? @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, createdAt])
+  @@index([eventType, createdAt])
+  @@map("audit_event")
+}

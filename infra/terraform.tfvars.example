@@ -1,0 +1,7 @@
+# Copier en terraform.tfvars (déjà ignoré par git) et remplir avec vos
+# valeurs réelles. Ne jamais committer terraform.tfvars.
+
+zitadel_domain           = "gnakry-xxxxxx.zitadel.cloud"
+zitadel_jwt_profile_file = "./service-account-key.json"
+org_id                   = "000000000000000000"
+site_base_url            = "https://www.gnakry.group"
