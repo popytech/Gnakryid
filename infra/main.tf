@@ -14,8 +14,11 @@ resource "auth0_client" "gnakry_group_web" {
   description = "Client OIDC confidentiel du site institutionnel GNAKRY GROUP."
   app_type    = "regular_web"
 
-  callbacks           = ["${var.site_base_url}/api/auth/callback"]
-  allowed_logout_urls = [var.site_base_url]
+  callbacks = concat(
+    ["${var.site_base_url}/api/auth/callback"],
+    [for url in var.site_extra_base_urls : "${url}/api/auth/callback"],
+  )
+  allowed_logout_urls = concat([var.site_base_url], var.site_extra_base_urls)
 
   oidc_conformant = true
   grant_types = [

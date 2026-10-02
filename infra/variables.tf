@@ -23,7 +23,17 @@ variable "auth0_client_secret" {
 }
 
 variable "site_base_url" {
-  description = "URL publique du site GNAKRY GROUP, sans slash final."
+  description = "URL publique définitive du site GNAKRY GROUP, sans slash final."
   type        = string
   default     = "https://www.gnakry.group"
+}
+
+variable "site_extra_base_urls" {
+  description = <<-EOT
+    URLs supplémentaires autorisées pour callbacks/allowed_logout_urls — le
+    domaine Vercel de test tant que site_base_url n'est pas acheté/déployé,
+    par exemple. À vider une fois gnakry.group en production.
+  EOT
+  type    = list(string)
+  default = []
 }
