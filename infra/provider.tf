@@ -1,6 +1,5 @@
-provider "zitadel" {
-  domain           = var.zitadel_domain
-  port             = "443"
-  insecure         = false
-  jwt_profile_file = var.zitadel_jwt_profile_file
+provider "auth0" {
+  domain        = var.auth0_domain
+  client_id     = var.auth0_client_id
+  client_secret = var.auth0_client_secret
 }

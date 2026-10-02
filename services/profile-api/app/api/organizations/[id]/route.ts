@@ -6,9 +6,9 @@ import { prisma } from "@/lib/prisma";
  * Lecture d'un profil d'organisation.
  *
  * Autorisation volontairement simple pour ce premier jet : seul l'owner
- * (celui qui a créé le profil) peut le lire. Un modèle multi-membres complet
- * demande d'interroger l'API Management de Zitadel pour vérifier
- * l'appartenance (Membership) de l'appelant — pas encore branché ici, à
+ * (celui qui a créé le profil) peut le lire. La table `Membership` existe
+ * déjà (plusieurs utilisateurs peuvent appartenir à l'organisation), mais
+ * l'autorisation "tout membre peut lire" n'est pas encore branchée ici — à
  * faire quand un premier produit aura vraiment besoin de rôles multiples par
  * organisation.
  */

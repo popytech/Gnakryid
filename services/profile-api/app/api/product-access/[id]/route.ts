@@ -5,10 +5,9 @@ import { prisma } from "@/lib/prisma";
 /**
  * Révoque un accès produit. C'est l'endpoint qui répond au critère
  * d'acceptation du CDC §7.4 : « un owner peut retirer immédiatement l'accès
- * d'un membre ». La révocation est écrite ici en premier (source de vérité),
- * indépendamment de la latence de propagation d'un éventuel UserGrant côté
- * Zitadel — un produit qui appelle GET /api/product-access/check verra le
- * nouveau statut immédiatement.
+ * d'un membre ». Ce service est la seule source de vérité du statut (Auth0
+ * ne porte aucune notion d'accès produit) : un produit qui appelle
+ * GET /api/product-access/check verra le nouveau statut immédiatement.
  */
 export const DELETE = withErrorHandling(
   async (request, { params }: { params: Promise<{ id: string }> }) => {

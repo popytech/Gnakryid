@@ -1,30 +1,25 @@
-variable "zitadel_domain" {
+variable "auth0_domain" {
   description = <<-EOT
-    Domaine de l'instance Zitadel Cloud (sans schéma), ex.
-    "gnakry-abc123.zitadel.cloud" — visible dans la console Zitadel après
-    création du compte gratuit.
+    Domaine du tenant Auth0, ex. "gnakry.eu.auth0.com" — visible dans
+    Dashboard Auth0 > Applications > [n'importe quelle app] > Domain.
   EOT
   type = string
 }
 
-variable "zitadel_jwt_profile_file" {
+variable "auth0_client_id" {
   description = <<-EOT
-    Chemin vers le fichier de clé JSON d'un compte de service Zitadel
-    (rôle IAM_OWNER ou ORG_OWNER selon la portée souhaitée), généré depuis
-    Console Zitadel > Service Users > Keys. Ne JAMAIS committer ce fichier
-    (voir .gitignore) ni le coller dans une conversation ou un ticket.
-  EOT
-  type      = string
-  sensitive = true
-}
-
-variable "org_id" {
-  description = <<-EOT
-    Id de l'organisation Zitadel existante (créée automatiquement à
-    l'inscription sur l'offre gratuite). Visible dans Console Zitadel >
-    Organization > Details.
+    Client ID de l'application Machine-to-Machine Auth0 autorisée sur
+    l'API Management (Dashboard > Applications > créer une app "Machine to
+    Machine", l'autoriser sur "Auth0 Management API" avec les scopes
+    create:clients, read:clients, update:clients).
   EOT
   type = string
+}
+
+variable "auth0_client_secret" {
+  description = "Client Secret de cette même application Machine-to-Machine."
+  type        = string
+  sensitive   = true
 }
 
 variable "site_base_url" {

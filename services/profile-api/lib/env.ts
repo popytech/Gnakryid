@@ -14,8 +14,10 @@ import { z } from "zod";
  */
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
-  ZITADEL_ISSUER: z.string().url(),
-  ZITADEL_WEBHOOK_SECRET: z.string().min(16),
+  /** Issuer OIDC du tenant Auth0, ex. https://gnakry.eu.auth0.com/ */
+  AUTH0_ISSUER: z.string().url(),
+  /** Valeur configurée comme "Authorization Token" du Log Stream Auth0. */
+  AUTH0_LOG_STREAM_TOKEN: z.string().min(16),
 });
 
 let cached: z.infer<typeof schema> | null = null;
@@ -24,8 +26,8 @@ export function getEnv() {
   if (!cached) {
     cached = schema.parse({
       DATABASE_URL: process.env.DATABASE_URL,
-      ZITADEL_ISSUER: process.env.ZITADEL_ISSUER,
-      ZITADEL_WEBHOOK_SECRET: process.env.ZITADEL_WEBHOOK_SECRET,
+      AUTH0_ISSUER: process.env.AUTH0_ISSUER,
+      AUTH0_LOG_STREAM_TOKEN: process.env.AUTH0_LOG_STREAM_TOKEN,
     });
   }
   return cached;

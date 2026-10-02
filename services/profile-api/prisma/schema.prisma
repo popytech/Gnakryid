@@ -1,17 +1,21 @@
 // Schéma du Profile Service GNAKRY ID.
 //
-// Ce qui vit DANS Zitadel et n'est donc PAS modélisé ici : User, Credential
-// (mot de passe, MFA, passkeys), Organization (nom, domaines), Project/Role,
-// UserGrant (droit vivant User × Organization × Project × Role), Session.
+// Ce qui vit DANS Auth0 et n'est donc PAS modélisé ici : User, Credential
+// (mot de passe, MFA, passkeys), Session.
 //
-// Ce fichier ne modélise que ce que Zitadel ne porte pas : métadonnées
-// métier GNAKRY, statut d'accès produit (source de vérité pour la révocation
+// GNAKRY ID / Auth0 ne porte QUE l'identité et l'authentification —
+// délibérément, pas les Organizations Auth0 (plafonnées à 5 sur l'offre
+// gratuite, bien trop peu pour représenter chaque organisation cliente de
+// l'écosystème). Organization, Membership, Role et Product Access sont donc
+// modélisés intégralement ici, sans dépendre d'aucun plafond de palier
+// Auth0 : métadonnées métier GNAKRY, appartenance d'un utilisateur à une
+// organisation, statut d'accès produit (source de vérité pour la révocation
 // immédiate — voir CDC §7.4), consentements, préférences, invitations et le
 // journal d'audit interrogeable.
 //
-// Les identifiants `*_user_id` / `*_organization_id` référencent des objets
-// Zitadel (User.id, Organization.id) : aucune clé étrangère SQL n'est
-// possible vers eux, ils sont stockés en texte brut.
+// Les identifiants `*UserId` référencent le `sub` d'un utilisateur Auth0 :
+// aucune clé étrangère SQL n'est possible vers Auth0, ils sont stockés en
+// texte brut.
 
 generator client {
   provider = "prisma-client-js"
@@ -22,33 +26,55 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/// Complète l'Organization Zitadel avec les champs métier GNAKRY.
-/// `id` = l'id de l'Organization côté Zitadel (pas de génération locale).
+/// Une organisation métier GNAKRY (entreprise, association, équipe) —
+/// entièrement propre à ce service, ne dépend d'aucun objet Auth0.
 model OrganizationProfile {
-  id           String   @id
-  legalName    String
-  country      String?
-  sector       String?
-  ownerUserId  String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id          String   @id @default(cuid())
+  legalName   String
+  country     String?
+  sector      String?
+  ownerUserId String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  productAccess    ProductAccess[]
-  teamInvitations  TeamInvitation[]
-  auditEvents      AuditEvent[]
+  memberships     Membership[]
+  productAccess   ProductAccess[]
+  teamInvitations TeamInvitation[]
+  auditEvents     AuditEvent[]
 
   @@map("organization_profile")
 }
 
+/// Lien entre un utilisateur Auth0 (`userId` = son `sub`) et une
+/// organisation — CDC §7.3 "Membership". Permet à un même utilisateur
+/// d'appartenir à plusieurs organisations sans dupliquer de compte
+/// (critère d'acceptation CDC §7.4).
+model Membership {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  /// Rôle au sens large (ex. "owner", "admin", "member") — chaque produit
+  /// reste seul responsable de ce qu'un rôle autorise dans SON périmètre ;
+  /// ce champ ne porte que le rôle au niveau de l'organisation elle-même.
+  role           String   @default("member")
+  createdAt      DateTime @default(now())
+
+  organization OrganizationProfile @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("membership")
+}
+
 /// Un produit GNAKRY pouvant être accordé à une organisation (GNAKRYPAY,
-/// GNAKRYSMS...). `zitadelProjectId` relie ce produit à son Project Zitadel,
-/// qui porte lui-même les rôles métier propres au produit.
+/// GNAKRYSMS...). `auth0ClientId` relie ce produit à son Application Auth0
+/// dans le même tenant.
 model Product {
-  id               String   @id @default(cuid())
-  key              String   @unique
-  name             String
-  zitadelProjectId String   @unique
-  createdAt        DateTime @default(now())
+  id            String   @id @default(cuid())
+  key           String   @unique
+  name          String
+  auth0ClientId String   @unique
+  createdAt     DateTime @default(now())
 
   productAccess ProductAccess[]
 
@@ -63,18 +89,17 @@ enum ProductAccessStatus {
 
 /// Source de vérité du statut d'accès d'une organisation à un produit.
 /// Le CDC (§7.4) exige qu'un owner puisse révoquer un accès immédiatement :
-/// Zitadel gère le UserGrant (le droit "vivant"), mais c'est CETTE table
-/// que les produits doivent vérifier avant une action sensible, plutôt que
-/// de se fier à la seule validité du token.
+/// c'est CETTE table que les produits doivent vérifier avant une action
+/// sensible, plutôt que de se fier à la seule validité d'un access token.
 model ProductAccess {
-  id               String               @id @default(cuid())
-  organizationId   String
-  productId        String
-  status           ProductAccessStatus  @default(active)
-  grantedByUserId  String
-  grantedAt        DateTime             @default(now())
-  revokedByUserId  String?
-  revokedAt        DateTime?
+  id              String              @id @default(cuid())
+  organizationId  String
+  productId       String
+  status          ProductAccessStatus @default(active)
+  grantedByUserId String
+  grantedAt       DateTime            @default(now())
+  revokedByUserId String?
+  revokedAt       DateTime?
 
   organization OrganizationProfile @relation(fields: [organizationId], references: [id])
   product      Product             @relation(fields: [productId], references: [id])
@@ -89,14 +114,14 @@ model ProductAccess {
 /// Une ligne par consentement donné ; jamais mise à jour, seulement close
 /// par `revokedAt` puis remplacée par une nouvelle ligne — trace complète.
 model Consent {
-  id         String    @id @default(cuid())
-  userId     String
-  type       String
-  version    String
-  grantedAt  DateTime  @default(now())
-  revokedAt  DateTime?
-  ip         String?
-  userAgent  String?
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  version   String
+  grantedAt DateTime  @default(now())
+  revokedAt DateTime?
+  ip        String?
+  userAgent String?
 
   @@index([userId, type])
   @@map("consent")
@@ -121,20 +146,18 @@ enum TeamInvitationStatus {
   expired
 }
 
-/// Invitation d'équipe — CDC §7.2 "invitations d'équipe". Zitadel ne modélise
-/// pas nativement une invitation par e-mail à une organisation ; c'est un
-/// objet métier GNAKRY qui, une fois acceptée, se traduit par un vrai
-/// UserGrant côté Zitadel.
+/// Invitation d'équipe — CDC §7.2 "invitations d'équipe". Une fois
+/// acceptée, se traduit par une vraie ligne Membership.
 model TeamInvitation {
-  id             String                @id @default(cuid())
-  organizationId String
-  email          String
+  id              String               @id @default(cuid())
+  organizationId  String
+  email           String
   invitedByUserId String
-  role           String
-  token          String                @unique
-  status         TeamInvitationStatus  @default(pending)
-  createdAt      DateTime              @default(now())
-  expiresAt      DateTime
+  role            String
+  token           String               @unique
+  status          TeamInvitationStatus @default(pending)
+  createdAt       DateTime             @default(now())
+  expiresAt       DateTime
 
   organization OrganizationProfile @relation(fields: [organizationId], references: [id])
 
@@ -143,9 +166,9 @@ model TeamInvitation {
 }
 
 /// Journal d'audit interrogeable — CDC §7.4 "chaque action d'administration
-/// critique est enregistrée". Alimenté par les webhooks/Actions Zitadel
-/// (connexion, changement de credential...) ET par les écritures directes
-/// de ce service (octroi/révocation d'accès, invitation, consentement).
+/// critique est enregistrée". Alimenté par le Log Stream Auth0 (connexion,
+/// changement de mot de passe...) ET par les écritures directes de ce
+/// service (octroi/révocation d'accès, invitation, consentement).
 model AuditEvent {
   id             String   @id @default(cuid())
   actorUserId    String

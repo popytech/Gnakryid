@@ -11,10 +11,10 @@ const grantSchema = z.object({
 
 /**
  * Octroie l'accès d'une organisation à un produit. Ne crée que la ligne de
- * suivi côté GNAKRY ID (source de vérité du statut) — l'attribution du rôle
- * métier côté Zitadel (UserGrant sur le Project du produit) est une étape
- * séparée, faite par le produit lui-même ou par un flux d'onboarding dédié
- * une fois qu'un premier produit existe réellement.
+ * suivi côté GNAKRY ID (source de vérité du statut) — l'attribution d'un
+ * rôle métier précis (merchant/admin/finance...) reste entièrement de la
+ * responsabilité du produit concerné, dans sa propre base, une fois qu'il
+ * existe réellement.
  */
 export const POST = withErrorHandling(async (request) => {
   const auth = await requireAuth(request);

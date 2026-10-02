@@ -1,7 +1,7 @@
 {
   "name": "gnakry-id-profile-api",
   "version": "0.1.0",
-  "description": "GNAKRY ID Profile Service — organisations, accès produit, consentements, audit (complète Zitadel, ne le remplace pas).",
+  "description": "GNAKRY ID Profile Service — organisations, membres, accès produit, consentements, audit (complète Auth0, qui ne porte que l'identité).",
   "private": true,
   "engines": {
     "node": ">=20.11.0"

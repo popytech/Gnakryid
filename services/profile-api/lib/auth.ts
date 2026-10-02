@@ -3,10 +3,12 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { getEnv } from "./env";
 
 /**
- * Vérifie un access token émis par GNAKRY ID (Zitadel) avant d'exécuter une
+ * Vérifie un access token émis par GNAKRY ID (Auth0) avant d'exécuter une
  * route de ce service. On résout `jwks_uri` via le document de découverte
  * OIDC standard plutôt que de deviner l'URL des clés : ça reste correct quel
- * que soit le chemin interne que Zitadel utilise pour son JWKS.
+ * que soit le chemin interne qu'Auth0 utilise pour son JWKS, et ça
+ * fonctionnerait de la même façon avec n'importe quel autre fournisseur
+ * OIDC conforme.
  */
 
 let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
@@ -14,7 +16,7 @@ let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
 async function getJwks() {
   if (jwks) return jwks;
 
-  const discoveryUrl = `${getEnv().ZITADEL_ISSUER.replace(/\/$/, "")}/.well-known/openid-configuration`;
+  const discoveryUrl = `${getEnv().AUTH0_ISSUER.replace(/\/$/, "")}/.well-known/openid-configuration`;
   const res = await fetch(discoveryUrl);
   if (!res.ok) {
     throw new Error(`Découverte OIDC impossible (${discoveryUrl}) : ${res.status}`);
@@ -31,7 +33,7 @@ async function getJwks() {
 export class UnauthorizedError extends Error {}
 
 export interface AuthContext {
-  /** `sub` du token — l'identifiant utilisateur côté Zitadel. */
+  /** `sub` du token — l'identifiant utilisateur côté Auth0. */
   userId: string;
 }
 
@@ -48,7 +50,7 @@ export async function requireAuth(request: Request): Promise<AuthContext> {
 
   const keySet = await getJwks();
   const { payload } = await jwtVerify(token, keySet, {
-    issuer: getEnv().ZITADEL_ISSUER,
+    issuer: getEnv().AUTH0_ISSUER,
   });
 
   if (typeof payload.sub !== "string") {

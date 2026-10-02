@@ -5,17 +5,16 @@ import { jsonError, withErrorHandling } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 
 const createSchema = z.object({
-  /** Id de l'Organization telle que créée côté Zitadel — pas généré ici. */
-  organizationId: z.string().min(1),
   legalName: z.string().min(1),
   country: z.string().optional(),
   sector: z.string().optional(),
 });
 
 /**
- * Complète une Organization Zitadel avec ses métadonnées métier GNAKRY.
- * Appelé juste après la création de l'organisation côté Zitadel (par le
- * flux d'inscription, ou par le webhook `org.added` une fois branché).
+ * Crée une organisation métier GNAKRY. Auth0 ne porte pas la notion
+ * d'organisation (volontairement — voir prisma/schema.prisma) : l'id est
+ * donc généré ici, pas reçu d'un fournisseur externe. L'utilisateur
+ * authentifié en devient l'owner et le premier membre.
  */
 export const POST = withErrorHandling(async (request) => {
   const auth = await requireAuth(request);
@@ -24,20 +23,15 @@ export const POST = withErrorHandling(async (request) => {
     return jsonError(400, body.error.message);
   }
 
-  const existing = await prisma.organizationProfile.findUnique({
-    where: { id: body.data.organizationId },
-  });
-  if (existing) {
-    return jsonError(409, "Un profil existe déjà pour cette organisation.");
-  }
-
   const profile = await prisma.organizationProfile.create({
     data: {
-      id: body.data.organizationId,
       legalName: body.data.legalName,
       country: body.data.country,
       sector: body.data.sector,
       ownerUserId: auth.userId,
+      memberships: {
+        create: { userId: auth.userId, role: "owner" },
+      },
     },
   });
 
@@ -45,7 +39,7 @@ export const POST = withErrorHandling(async (request) => {
     data: {
       actorUserId: auth.userId,
       organizationId: profile.id,
-      eventType: "organization.profile_created",
+      eventType: "organization.created",
       targetType: "organization",
       targetId: profile.id,
     },
