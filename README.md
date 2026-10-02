@@ -38,12 +38,14 @@ prévue. Rien n'est encore déployé en production.
 ## Prochaines étapes
 - [x] Choisir l'architecture d'authentification partagée → Auth0 + Profile Service dédié
 - [x] Nom de domaine racine du groupe → gnakry.group
-- [ ] Créer un tenant Auth0 et une application Machine to Machine (Management API), lancer `terraform apply` dans `infra/`
+- [x] Créer un tenant Auth0 et une application Machine to Machine, lancer `terraform apply` dans `infra/`
+- [x] Brancher les boutons « Se connecter »/« S'inscrire » du site GNAKRY GROUP — testé de bout en bout contre le vrai tenant
 - [ ] Provisionner une base Postgres pour `services/profile-api/` et lancer les migrations
-- [ ] Brancher les boutons « Se connecter »/« S'inscrire » du site GNAKRY GROUP sur ce client OIDC
+- [ ] Connecter un deuxième produit (voir `cahier-des-charges/integrer-un-produit.md`)
 
 ## Contenu de ce dossier
 - `README.md` — cette fiche
-- `cahier-des-charges/` — spécification fonctionnelle (CDC groupe §7) et le document d'architecture détaillé
-- `infra/` — configuration Terraform de l'application OIDC GNAKRY GROUP dans Auth0
+- `cahier-des-charges/` — spécification fonctionnelle (CDC groupe §7), document d'architecture détaillé, et guide pour connecter un nouveau produit
+- `infra/` — configuration Terraform des applications OIDC (GNAKRY GROUP, et chaque futur produit) dans Auth0
 - `services/profile-api/` — API Next.js portant les objets métier GNAKRY (organisations, membres, accès produit, audit)
+- `integrations/nextjs-client-kit/` — code de connexion (login/callback/logout) prêt à copier dans un nouveau produit Next.js
