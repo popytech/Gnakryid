@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { AuthConfigError, getAuthEnv } from "@/lib/auth/env";
 import { codeChallengeS256, randomToken } from "@/lib/auth/pkce";
 import { COOKIES, encodeAuthTransaction } from "@/lib/auth/session";
+import { getDiscovery } from "@/lib/auth/oidc";
 
 /**
  * Page vers laquelle rediriger en cas de problème de configuration — à
@@ -34,7 +35,11 @@ export async function GET(request: Request) {
   const codeVerifier = randomToken();
   const codeChallenge = codeChallengeS256(codeVerifier);
 
-  const authorizeUrl = new URL(`${env.issuer.replace(/\/$/, "")}/authorize`);
+  const discovery = await getDiscovery(env.issuer);
+  if (!discovery.authorization_endpoint) {
+    return NextResponse.redirect(new URL(CONFIG_ERROR_REDIRECT, request.url));
+  }
+  const authorizeUrl = new URL(discovery.authorization_endpoint);
   authorizeUrl.searchParams.set("response_type", "code");
   authorizeUrl.searchParams.set("client_id", env.clientId);
   authorizeUrl.searchParams.set("redirect_uri", env.redirectUri);

@@ -1,0 +1,69 @@
+# Production GNAKRY ID, un seul serveur. Seul Caddy est publié (80/443).
+name: gnakryid
+x-app: &app
+  build: ../../services/gnakryid
+  image: gnakryid-app
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://gnakryid:${APP_DB_PASSWORD:?}@app-db:5432/gnakryid
+    REDIS_URL: redis://redis:6379
+    CLAMAV_HOST: clamav
+    CLAMAV_PORT: "3310"
+    STORAGE_DIR: /data
+    LOGTO_INTERNAL_URL: http://logto:3001
+    APP_URL: https://${DOMAIN:?}
+    OIDC_ISSUER: https://${DOMAIN}/oidc
+    RELAY_URL: http://app:3400
+  volumes: [documents:/data]
+  restart: unless-stopped
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    command: caddy reverse-proxy --from ${DOMAIN:?} --to app:3400
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+    restart: unless-stopped
+  app:
+    <<: *app
+    depends_on: { app-db: { condition: service_healthy }, redis: { condition: service_started }, logto: { condition: service_started } }
+  worker:
+    <<: *app
+    command: ["npx", "tsx", "worker.ts"]
+    depends_on: [app]
+  logto:
+    image: svhd/logto:1.47.0
+    depends_on: { logto-db: { condition: service_healthy } }
+    entrypoint: ["sh", "-c", "npm run cli db seed -- --swe && npm start"]
+    environment:
+      TRUST_PROXY_HEADER: "1"
+      DB_URL: postgres://logto:${LOGTO_DB_PASSWORD:?}@logto-db:5432/logto
+      SECRET_VAULT_KEK: ${LOGTO_SECRET_VAULT_KEK:-}
+      ENDPOINT: https://${DOMAIN}
+      ADMIN_ENDPOINT: http://localhost:3302
+    # Console d'administration : depuis le serveur seulement (tunnel SSH).
+    ports: ["127.0.0.1:3302:3002"]
+    restart: unless-stopped
+  logto-db:
+    image: postgres:17.6-alpine
+    environment: { POSTGRES_USER: logto, POSTGRES_DB: logto, POSTGRES_PASSWORD: "${LOGTO_DB_PASSWORD}" }
+    volumes: [logto-db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U logto"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+  app-db:
+    image: postgres:17.6-alpine
+    environment: { POSTGRES_USER: gnakryid, POSTGRES_PASSWORD: "${APP_DB_PASSWORD}" }
+    volumes: [app-db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U gnakryid"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes: [redis:/data]
+    restart: unless-stopped
+  clamav:
+    image: clamav/clamav:1.4
+    volumes: [clamav:/var/lib/clamav]
+    restart: unless-stopped
+
+volumes: { documents: {}, logto-db: {}, app-db: {}, redis: {}, clamav: {}, caddy: {} }

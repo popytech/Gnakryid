@@ -7,16 +7,37 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
  */
 
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+const discoveryCache = new Map<string, Promise<DiscoveryConfig>>();
+
+export interface DiscoveryConfig {
+  authorization_endpoint?: string;
+  token_endpoint?: string;
+  end_session_endpoint?: string;
+  jwks_uri?: string;
+  issuer?: string;
+}
+
+export async function getDiscovery(issuer: string): Promise<DiscoveryConfig> {
+  const normalizedIssuer = issuer.replace(/\/$/, "");
+  let pending = discoveryCache.get(normalizedIssuer);
+  if (!pending) {
+    pending = (async () => {
+      const res = await fetch(`${normalizedIssuer}/.well-known/openid-configuration`, { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error(`Découverte OIDC impossible pour ${normalizedIssuer} : ${res.status}`);
+      }
+      return (await res.json()) as DiscoveryConfig;
+    })();
+    discoveryCache.set(normalizedIssuer, pending);
+  }
+  return pending;
+}
 
 async function getJwks(issuer: string) {
   const cached = jwksCache.get(issuer);
   if (cached) return cached;
 
-  const res = await fetch(`${issuer.replace(/\/$/, "")}/.well-known/openid-configuration`);
-  if (!res.ok) {
-    throw new Error(`Découverte OIDC impossible pour ${issuer} : ${res.status}`);
-  }
-  const config = (await res.json()) as { jwks_uri?: string };
+  const config = await getDiscovery(issuer);
   if (!config.jwks_uri) {
     throw new Error("Le document de découverte OIDC ne contient pas jwks_uri.");
   }
@@ -42,17 +63,22 @@ export async function exchangeCodeForTokens(params: {
   code: string;
   codeVerifier: string;
 }): Promise<TokenResponse> {
-  const res = await fetch(`${params.issuer.replace(/\/$/, "")}/oauth/token`, {
+  const config = await getDiscovery(params.issuer);
+  if (!config.token_endpoint) {
+    throw new Error("Le document de découverte OIDC ne contient pas token_endpoint.");
+  }
+  const body = new URLSearchParams({
+    grant_type: "authorization_code",
+    client_id: params.clientId,
+    client_secret: params.clientSecret,
+    code: params.code,
+    redirect_uri: params.redirectUri,
+    code_verifier: params.codeVerifier,
+  });
+  const res = await fetch(config.token_endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      grant_type: "authorization_code",
-      client_id: params.clientId,
-      client_secret: params.clientSecret,
-      code: params.code,
-      redirect_uri: params.redirectUri,
-      code_verifier: params.codeVerifier,
-    }),
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
   });
 
   if (!res.ok) {

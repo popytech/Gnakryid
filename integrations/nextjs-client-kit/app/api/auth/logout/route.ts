@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { AuthConfigError, getAuthEnv } from "@/lib/auth/env";
 import { COOKIES } from "@/lib/auth/session";
+import { getDiscovery } from "@/lib/auth/oidc";
 
 /**
  * Déconnexion : efface la session locale ET la session SSO côté GNAKRY ID
@@ -22,9 +23,18 @@ export async function GET(request: Request) {
     return response;
   }
 
-  const logoutUrl = new URL(`${env.issuer.replace(/\/$/, "")}/v2/logout`);
+  let logoutUrl: URL;
+  try {
+    const discovery = await getDiscovery(env.issuer);
+    if (!discovery.end_session_endpoint) throw new Error("end_session_endpoint absent");
+    logoutUrl = new URL(discovery.end_session_endpoint);
+  } catch {
+    const response = NextResponse.redirect(new URL("/", url.origin));
+    response.cookies.delete(COOKIES.session);
+    return response;
+  }
   logoutUrl.searchParams.set("client_id", env.clientId);
-  logoutUrl.searchParams.set("returnTo", new URL("/", url.origin).toString());
+  logoutUrl.searchParams.set("post_logout_redirect_uri", new URL("/", url.origin).toString());
 
   const response = NextResponse.redirect(logoutUrl);
   response.cookies.delete(COOKIES.session);

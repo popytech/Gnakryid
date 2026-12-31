@@ -6,6 +6,9 @@ out/
 .DS_Store
 *.log
 *.tsbuildinfo
+infra/keycloak/.env
+infra/keycloak/backups/*
+!infra/keycloak/backups/.gitkeep
 
 # Terraform
 infra/.terraform/
@@ -13,3 +16,11 @@ infra/*.tfstate
 infra/*.tfstate.*
 infra/*.tfvars
 infra/*.json
+.env
+.env.local
+!.env.example
+services/gnakryid/storage/
+services/gnakryid/data/
+backups/
+npm.log
+.env.produits

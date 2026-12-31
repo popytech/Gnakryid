@@ -1,0 +1,46 @@
+# Environnement de TEST GNAKRYID (données fictives). Jamais de `latest`.
+name: gnakryid-test
+services:
+  logto-db:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_USER: ${LOGTO_DB_USER:-logto}
+      POSTGRES_DB: ${LOGTO_DB_NAME:-logto}
+      POSTGRES_PASSWORD: ${LOGTO_DB_PASSWORD:?}
+    volumes: [logto-db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U ${LOGTO_DB_USER:-logto}"], interval: 5s, retries: 20 }
+  logto:
+    image: svhd/logto:1.47.0
+    depends_on: { logto-db: { condition: service_healthy } }
+    entrypoint: ["sh", "-c", "npm run cli db seed -- --swe && npm start"]
+    environment:
+      TRUST_PROXY_HEADER: "1"
+      DB_URL: postgres://${LOGTO_DB_USER:-logto}:${LOGTO_DB_PASSWORD}@logto-db:5432/${LOGTO_DB_NAME:-logto}
+      SECRET_VAULT_KEK: ${LOGTO_SECRET_VAULT_KEK:-}
+      # Les pages de connexion sont les nôtres : l’application GNAKRY ID fait face à Logto.
+      ENDPOINT: ${PUBLIC_URL:-http://localhost:3400}
+      ADMIN_ENDPOINT: http://localhost:3302
+    ports: ["127.0.0.1:3301:3001", "127.0.0.1:3302:3002"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+  app-db:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_USER: gnakryid
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?}
+    ports: ["127.0.0.1:55440:5432"]
+    volumes: [app-db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U gnakryid"], interval: 5s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:56390:6379"]
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+  clamav:
+    image: clamav/clamav:1.4
+    ports: ["127.0.0.1:3310:3310"]
+    volumes: [clamav:/var/lib/clamav]
+volumes:
+  logto-db:
+  app-db:
+  clamav:
