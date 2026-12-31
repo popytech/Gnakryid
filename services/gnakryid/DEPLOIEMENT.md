@@ -20,3 +20,9 @@ Remettez les variables à `0` : les produits reviennent à leur connexion actuel
 
 ## Sauvegardes
 `infra/logto/backup.sh` chaque jour (cron) ; conservez `GNAKRYID_ENCRYPTION_KEY` hors du serveur. Testez la restauration avant l'ouverture, puis chaque mois.
+
+## Brancher les produits (après la mise en ligne de GNAKRY ID)
+1. Dans le `.env` du serveur : `GNAKRYSMS_URL`, `GNAKRYPAY_URL`, `GNAKRYCARD_URL`, `WATSHOP_URL`, `WATSHOP_CALLBACK` avec les adresses réelles, puis relancez `scripts/bootstrap.ts`.
+2. **Migrations avant tout déploiement**, sinon la connexion existante tombe : GNAKRYSMS `036_gnakry_id.sql`, GnakryPay `0042` à `0044`, GNAKRYCARD `0005_gnakry_id.sql`.
+3. Reportez les valeurs de `.env.produits` dans chaque produit, puis passez son drapeau à `1` (`NEXT_PUBLIC_GNAKRY_ID_ENABLED`, et `GNAKRY_ID_ENABLED` côté serveur).
+4. WatShop : dans Supabase, Authentication > fournisseurs, ajoutez un fournisseur OIDC `custom:gnakryid` avec l'émetteur, l'identifiant et le secret.

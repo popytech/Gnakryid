@@ -23,6 +23,28 @@ const clients = {
   sms: await application('GNAKRYSMS', 'Traditional', sms, `${sms}/api/auth/gnakryid/callback`),
   pay: await application('GnakryPay', 'SPA', pay, `${pay}/api/auth/gnakryid/callback`),
 };
+// Produits facultatifs : déclarés quand leur adresse est posée.
+// WATSHOP_CALLBACK = https://<projet>.supabase.co/auth/v1/callback (le retour passe par Supabase).
+const extras: string[] = [];
+if (process.env.WATSHOP_URL && process.env.WATSHOP_CALLBACK) {
+  const a = await application('WatShop', 'Traditional', process.env.WATSHOP_URL, process.env.WATSHOP_CALLBACK);
+  extras.push(`# WatShop (Supabase > Authentication > fournisseur OIDC « custom:gnakryid »)
+GNAKRY_ID_ISSUER=${process.env.OIDC_ISSUER}
+GNAKRY_ID_CLIENT_ID=${a.id}
+GNAKRY_ID_CLIENT_SECRET=${a.secret}
+`);
+}
+if (process.env.GNAKRYCARD_URL) {
+  const callback = `${process.env.GNAKRYCARD_URL}/api/auth/gnakryid/callback`;
+  const a = await application('GNAKRYCARD', 'Traditional', process.env.GNAKRYCARD_URL, callback);
+  extras.push(`# GNAKRYCARD (backend/.env)
+GNAKRY_ID_ENABLED=1
+GNAKRY_ID_ISSUER=${process.env.OIDC_ISSUER}
+GNAKRY_ID_CLIENT_ID=${a.id}
+GNAKRY_ID_CLIENT_SECRET=${a.secret}
+GNAKRY_ID_REDIRECT_URI=${callback}
+`);
+}
 
 const connectors = await manage<any[]>('GET', '/connectors');
 for (const [connectorId, path] of [['http-sms', 'sms'], ['http-email', 'email']] as const) {
@@ -68,5 +90,5 @@ GNAKRY_ID_REDIRECT_URI=${sms}/api/auth/gnakryid/callback
 GNAKRY_ID_ISSUER=${issuer}
 GNAKRY_ID_CLIENT_ID=${clients.pay.id}
 GNAKRY_ID_REDIRECT_URI=${pay}/api/auth/gnakryid/callback
-`);
+${extras.join('')}`);
 console.log('Logto configuré. Identifiants des produits : .env.produits');
